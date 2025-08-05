@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mô Hình Cầu Trượt Âm Thanh (Hiệu ứng trượt âm)</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            font-family: 'Quicksand', sans-serif;
+            background: linear-gradient(135deg, #0a1a2e 0%, #16213e 50%, #2d4a7a 100%);
+            color: #e0e0e0;
+            min-height: 100vh;
+            user-select: none; /* Prevent text selection during drag */
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        h1 {
+            text-align: center;
+            margin-bottom: 30px;
+            font-size: 2.5em;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+            background: linear-gradient(45deg, #00d4aa, #4a90e2, #7b68ee);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+        .vowel-space {
+            position: relative;
+            width: 700px;
+            height: 500px;
+            margin: 0 auto 20px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            overflow: hidden;
+            cursor: default;
+        }
+        .vowel-trapezoid {
+            position: absolute;
+            top: 20px;
+            left: 50px;
+            width: 600px;
+            height: 400px;
+            border: 2px solid rgba(255,255,255,0.3);
+            clip-path: polygon(20% 10%, 80% 10%, 90% 90%, 10% 90%);
+            z-index: 1;
+        }
+        .grid-lines {
+            position: absolute;
+            top: 20px;
+            left: 50px;
+            width: 600px;
+            height: 400px;
+            pointer-events: none;
+            z-index: 2;
+        }
+        .grid-line-horiz, .grid-line-vert {
+            position: absolute;
+            background: rgba(255, 255, 255, 0.15);
+        }
+        .grid-line-horiz {
+            width: 100%;
+            height: 1px;
+            left: 0;
+        }
+        .grid-line-vert {
+            width: 1px;
+            height: 100%;
+            top: 0;
+        }
+        .vowel-point {
+            position: absolute;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            transition: all 0.3s ease;
+            border: 2px solid white;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+            opacity: 0;
+            transform: scale(0);
+            z-index: 4;
+        }
+        .vowel-point.visible {
+            opacity: 1;
+            transform: scale(1);
+        }
+        .vowel-point.primary {
+            width: 20px;
+            height: 20px;
+            border: 3px solid #00d4aa;
+            box-shadow: 0 0 15px rgba(0, 212, 170, 0.8);
+        }
+        .vowel-point.secondary {
+            width: 16px;
+            height: 16px;
+            border: 2px solid #7b68ee;
+            opacity: 0.7;
+        }
+        .vowel-label {
+            position: absolute;
+            font-weight: 700;
+            font-size: 22px;
+            text-shadow: 1px 1px 4px rgba(0,0,0,1);
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.3s ease, transform 0.3s ease;
+            color: #fff;
+            z-index: 5;
+        }
+        .vowel-label.visible {
+            opacity: 1;
+        }
+        .vowel-label.primary {
+            color: #00d4aa;
+            font-size: 26px;
+            text-shadow: 0 0 10px rgba(0, 212, 170, 0.7);
+        }
+        .slide-path {
+            position: absolute;
+            height: 4px;
+            background: linear-gradient(90deg, #00d4aa, #7b68ee);
+            border-radius: 2px;
+            opacity: 0;
+            transition: opacity 0.5s ease;
+            box-shadow: 0 0 10px rgba(0, 212, 170, 0.5);
+            z-index: 3;
+            pointer-events: none;
+        }
+        .slide-path.visible {
+            opacity: 1;
+        }
+        .slide-dot-handle {
+            position: absolute;
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            opacity: 0;
+            transition: opacity 0.5s ease;
+            z-index: 6;
+            transform: translate(-50%, -50%);
+        }
+        .slide-dot-handle.visible {
+            opacity: 1;
+            cursor: grab;
+        }
+        .slide-dot-handle.grabbing {
+            cursor: grabbing;
+        }
+        .slide-dot {
+            position: absolute;
+            width: 12px;
+            height: 12px;
+            background: radial-gradient(circle, #00d4aa, #4a90e2);
+            border-radius: 50%;
+            border: 2px solid white;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            box-shadow: 0 0 15px rgba(0, 212, 170, 0.8);
+            pointer-events: none;
+            /* Added transition for glide effect */
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+        /* Style for when the dot is in the "glide zone" */
+        .slide-dot.gliding {
+            transform: translate(-50%, -50%) scale(1.5);
+            box-shadow: 0 0 20px 5px rgba(0, 212, 170, 0.9);
+        }
+        .controls {
+            text-align: center;
+            margin: 30px 0;
+        }
+        .diphthong-btn {
+            margin: 5px;
+            padding: 12px 24px;
+            border: none;
+            border-radius: 25px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: bold;
+            font-family: 'Quicksand', sans-serif;
+            color: white;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+        }
+        .diphthong-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(0,0,0,0.3);
+        }
+        .diphthong-btn.active {
+            transform: scale(1.05);
+            box-shadow: 0 8px 25px rgba(0,0,0,0.4);
+        }
+        .info-panel {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 15px;
+            padding: 20px;
+            margin: 20px auto;
+            text-align: center;
+            box-shadow: 0 8px 25px rgba(0,0,0,0.2);
+            max-width: 800px;
+        }
+        .position-labels {
+            position: absolute;
+            font-size: 12px;
+            color: rgba(255,255,255,0.6);
+            pointer-events: none;
+            z-index: 5;
+        }
+        .high { top: 30px; left: 50%; transform: translateX(-50%); }
+        .mid { top: 50%; left: 10px; transform: translateY(-50%); }
+        .low { bottom: 30px; left: 50%; transform: translateX(-50%); }
+        .front { bottom: 10px; left: 150px; }
+        .back { bottom: 10px; right: 150px; }
+        .central { bottom: 10px; left: 50%; transform: translateX(-50%); }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Mô Hình Cầu Trượt Âm Thanh</h1>
+        <div class="vowel-space" id="vowelSpace">
+            <div class="vowel-trapezoid"></div>
+            <div class="grid-lines">
+                <div class="grid-line-horiz" style="top: 27%;"></div>
+                <div class="grid-line-horiz" style="top: 50%;"></div>
+                <div class="grid-line-horiz" style="top: 73%;"></div>
+                <div class="grid-line-vert" style="left: 38%;"></div>
+                <div class="grid-line-vert" style="left: 70%;"></div>
+            </div>
+            <div class="position-labels high">Đóng/Cao (Close)</div>
+            <div class="position-labels mid">Giữa (Mid)</div>
+            <div class="position-labels low">Mở/Thấp (Open)</div>
+            <div class="position-labels front">Trước (Front)</div>
+            <div class="position-labels central">Trung tâm (Central)</div>
+            <div class="position-labels back">Sau (Back)</div>
+        </div>
+        <div class="controls">
+            <button class="diphthong-btn" data-diphthong="ai" style="background: linear-gradient(45deg, #ff6b6b, #ee5a24);">/aɪ/ - "TIME"</button>
+            <button class="diphthong-btn" data-diphthong="au" style="background: linear-gradient(45deg, #4834d4, #686de0);">/aʊ/ - "HOUSE"</button>
+            <button class="diphthong-btn" data-diphthong="ei" style="background: linear-gradient(45deg, #00d2d3, #01a3a4);">/eɪ/ - "FACE"</button>
+            <button class="diphthong-btn" data-diphthong="ou" style="background: linear-gradient(45deg, #ffa726, #ff9800);">/əʊ/ - "GOAT"</button>
+            <button class="diphthong-btn" data-diphthong="oi" style="background: linear-gradient(45deg, #8e44ad, #9b59b6);">/ɔɪ/ - "CHOICE"</button>
+            <button class="diphthong-btn" data-diphthong="ie" style="background: linear-gradient(45deg, #1dd1a1, #10ac84);">/ɪə/ - "NEAR"</button>
+            <button class="diphthong-btn" data-diphthong="ee" style="background: linear-gradient(45deg, #feca57, #ff9f43);">/eə/ - "SQUARE"</button>
+            <button class="diphthong-btn" data-diphthong="ue" style="background: linear-gradient(45deg, #54a0ff, #2e86de);">/ʊə/ - "CURE"</button>
+            <button class="diphthong-btn" data-action="clear" style="background: linear-gradient(45deg, #2c3e50, #34495e);">Xóa</button>
+        </div>
+        <div class="info-panel" id="infoPanel">
+            <h3>Hướng dẫn sử dụng</h3>
+            <p>Chọn một nguyên âm đôi. Sau đó, nhấn và kéo trực tiếp chấm tròn để mô phỏng quá trình phát âm.</p>
+        </div>
+    </div>
+    <script>
+        const vowels = {
+            'i': { x: 120, y: 60, label: 'i' }, 'ɪ': { x: 180, y: 100, label: 'ɪ' },
+            'u': { x: 580, y: 60, label: 'u' }, 'ʊ': { x: 520, y: 100, label: 'ʊ' },
+            // CHANGE: Lowered /e/ to a mid position
+            'e': { x: 150, y: 220, label: 'e' }, 
+            'ə': { x: 350, y: 240, label: 'ə' },
+            'ɛ': { x: 200, y: 220, label: 'ɛ' }, 'ʌ': { x: 380, y: 280, label: 'ʌ' },
+            'ɔ': { x: 500, y: 220, label: 'ɔ' }, 'æ': { x: 230, y: 300, label: 'æ' },
+            'a': { x: 280, y: 360, label: 'a' }, 'ɑ': { x: 450, y: 360, label: 'ɑ' },
+            'ɒ': { x: 480, y: 340, label: 'ɒ' },
+        };
+
+        const diphthongs = {
+            'ai': { start: 'a', end: 'ɪ', name: '/aɪ/', example: 'TIME [taɪm]', description: 'Bắt đầu từ âm /a/ và lướt nhanh về phía /ɪ/.' },
+            'au': { start: 'a', end: 'ʊ', name: '/aʊ/', example: 'HOUSE [haʊs]', description: 'Bắt đầu từ âm /a/ và lướt nhanh về phía /ʊ/.' },
+            'ei': { start: 'e', end: 'ɪ', name: '/eɪ/', example: 'FACE [feɪs]', description: 'Bắt đầu từ âm /e/ và lướt nhanh về phía /ɪ/.' },
+            'ou': { start: 'ə', end: 'ʊ', name: '/əʊ/', example: 'GOAT [ɡəʊt]', description: 'Bắt đầu từ âm /ə/ và lướt nhanh về phía /ʊ/.' },
+            'oi': { start: 'ɔ', end: 'ɪ', name: '/ɔɪ/', example: 'CHOICE [tʃɔɪs]', description: 'Bắt đầu từ âm /ɔ/ và lướt nhanh về phía /ɪ/.' },
+            'ie': { start: 'ɪ', end: 'ə', name: '/ɪə/', example: 'NEAR [nɪə]', description: 'Bắt đầu từ âm /ɪ/ và lướt nhanh về phía /ə/.' },
+            'ee': { start: 'e', end: 'ə', name: '/eə/', example: 'SQUARE [skweə]', description: 'Bắt đầu từ âm /e/ và lướt nhanh về phía /ə/.' },
+            'ue': { start: 'ʊ', end: 'ə', name: '/ʊə/', example: 'CURE [kjʊə]', description: 'Bắt đầu từ âm /ʊ/ và lướt nhanh về phía /ə/.' }
+        };
+
+        let currentDiphthong = null;
+        let vowelPoints = {};
+        let vowelLabels = {};
+        let slidePath = null;
+        let slideDotHandle = null;
+        let isDragging = false;
+
+        const vowelSpace = document.getElementById('vowelSpace');
+
+        function initializeVowelSpace() {
+            Object.entries(vowels).forEach(([symbol, data]) => {
+                const point = document.createElement('div');
+                point.className = 'vowel-point';
+                point.style.left = (data.x - 8) + 'px';
+                point.style.top = (data.y - 8) + 'px';
+                vowelPoints[symbol] = point;
+                vowelSpace.appendChild(point);
+
+                const label = document.createElement('div');
+                label.className = 'vowel-label';
+                label.textContent = data.label;
+                label.style.left = (data.x - 10) + 'px';
+                label.style.top = (data.y + 20) + 'px';
+                vowelLabels[symbol] = label;
+                vowelSpace.appendChild(label);
+            });
+        }
+
+        function selectDiphthong(diphthongKey, buttonElement) {
+            clearSelection();
+            currentDiphthong = diphthongKey;
+
+            document.querySelectorAll('.diphthong-btn').forEach(btn => btn.classList.remove('active'));
+            if (buttonElement) buttonElement.classList.add('active');
+            
+            const diphthong = diphthongs[diphthongKey];
+            if (!diphthong) return;
+
+            const startVowel = vowels[diphthong.start];
+            const endVowel = vowels[diphthong.end];
+            if (!startVowel || !endVowel) return;
+
+            showVowelPoint(diphthong.start, 'primary');
+            showVowelPoint(diphthong.end, 'secondary');
+
+            createSlidePath(startVowel, endVowel, buttonElement.style.background);
+            updateInfoPanel(diphthong);
+            updateVisuals(0); 
+        }
+
+        function showVowelPoint(vowel, type) {
+            const point = vowelPoints[vowel];
+            const label = vowelLabels[vowel];
+            if (!point || !label) return;
+
+            point.classList.add('visible', type);
+            label.classList.add('visible', type);
+
+            const color = type === 'primary' ? '#00d4aa' : '#7b68ee';
+            point.style.background = `radial-gradient(circle, ${color}, ${color}88)`;
+        }
+
+        function createSlidePath(start, end, color) {
+            if (!vowelSpace) return;
+
+            const deltaX = end.x - start.x;
+            const deltaY = end.y - start.y;
+            const distance = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
+            const angle = Math.atan2(deltaY, deltaX) * 180 / Math.PI;
+
+            slidePath = document.createElement('div');
+            slidePath.className = 'slide-path';
+            slidePath.style.left = start.x + 'px';
+            slidePath.style.top = (start.y - 2) + 'px'; 
+            slidePath.style.width = distance + 'px';
+            slidePath.style.transform = `rotate(${angle}deg)`;
+            slidePath.style.transformOrigin = '0 50%';
+            if (color) slidePath.style.background = color;
+            vowelSpace.appendChild(slidePath);
+
+            slideDotHandle = document.createElement('div');
+            slideDotHandle.className = 'slide-dot-handle';
+            
+            const slideDot = document.createElement('div');
+            slideDot.className = 'slide-dot';
+            if (color) slideDot.style.background = color;
+            
+            slideDotHandle.appendChild(slideDot);
+            vowelSpace.appendChild(slideDotHandle);
+
+            slideDotHandle.addEventListener('mousedown', handleInteractionStart);
+            slideDotHandle.addEventListener('touchstart', handleInteractionStart, { passive: false });
+
+            setTimeout(() => {
+                if (slidePath) slidePath.classList.add('visible');
+                if (slideDotHandle) slideDotHandle.classList.add('visible');
+            }, 100);
+        }
+
+        function handleInteractionStart(e) {
+            isDragging = true;
+            if (slideDotHandle) slideDotHandle.classList.add('grabbing');
+            
+            document.addEventListener('mousemove', handleInteractionMove);
+            document.addEventListener('touchmove', handleInteractionMove, { passive: false });
+            document.addEventListener('mouseup', handleInteractionEnd);
+            document.addEventListener('touchend', handleInteractionEnd);
+        }
+
+        function handleInteractionMove(e) {
+            if (!isDragging || !currentDiphthong) return;
+            e.preventDefault();
+
+            const diphthong = diphthongs[currentDiphthong];
+            const startVowel = vowels[diphthong.start];
+            const endVowel = vowels[diphthong.end];
+
+            const spaceRect = vowelSpace.getBoundingClientRect();
+            const clientX = e.clientX || e.touches[0].clientX;
+            const clientY = e.clientY || e.touches[0].clientY;
+
+            const mouseX = clientX - spaceRect.left;
+            const mouseY = clientY - spaceRect.top;
+
+            const vecAB = { x: endVowel.x - startVowel.x, y: endVowel.y - startVowel.y };
+            const vecAP = { x: mouseX - startVowel.x, y: mouseY - startVowel.y };
+            
+            const magAB = Math.sqrt(vecAB.x * vecAB.x + vecAB.y * vecAB.y);
+            const dotProduct = vecAP.x * vecAB.x + vecAP.y * vecAB.y;
+            
+            let progress = dotProduct / (magAB * magAB);
+            progress = Math.max(0, Math.min(1, progress));
+            
+            updateVisuals(progress);
+        }
+
+        function handleInteractionEnd(e) {
+            isDragging = false;
+            if (slideDotHandle) slideDotHandle.classList.remove('grabbing');
+            
+            document.removeEventListener('mousemove', handleInteractionMove);
+            document.removeEventListener('touchmove', handleInteractionMove);
+            document.removeEventListener('mouseup', handleInteractionEnd);
+            document.removeEventListener('touchend', handleInteractionEnd);
+        }
+        
+        function updateVisuals(rawProgress) {
+            if (!currentDiphthong || !slideDotHandle) return;
+            
+            const diphthong = diphthongs[currentDiphthong];
+            const startVowel = vowels[diphthong.start];
+            const endVowel = vowels[diphthong.end];
+            const slideDot = slideDotHandle.querySelector('.slide-dot');
+
+            const currentX = startVowel.x + (endVowel.x - startVowel.x) * rawProgress;
+            const currentY = startVowel.y + (endVowel.y - startVowel.y) * rawProgress;
+
+            slideDotHandle.style.left = currentX + 'px';
+            slideDotHandle.style.top = currentY + 'px';
+            
+            const glideThreshold = 0.7;
+            const startPoint = vowelPoints[diphthong.start];
+            const endPoint = vowelPoints[diphthong.end];
+
+            if (rawProgress < glideThreshold) {
+                slideDot.classList.remove('gliding');
+                startPoint.style.opacity = '1';
+                startPoint.style.transform = 'scale(1.25)';
+                endPoint.style.opacity = '0.7';
+                endPoint.style.transform = 'scale(0.8)';
+            } else {
+                slideDot.classList.add('gliding');
+                const glideProgress = (rawProgress - glideThreshold) / (1 - glideThreshold);
+                startPoint.style.opacity = 1 - glideProgress * 0.5;
+                startPoint.style.transform = `scale(${1.25 - glideProgress * 0.25})`;
+                endPoint.style.opacity = 0.7 + glideProgress * 0.3;
+                endPoint.style.transform = `scale(${0.8 + glideProgress * 0.45})`;
+            }
+        }
+
+        function updateInfoPanel(diphthong) {
+            const infoPanel = document.getElementById('infoPanel');
+            infoPanel.innerHTML = `
+                <h3>Nguyên âm đôi ${diphthong.name}</h3>
+                <p><strong>Ví dụ:</strong> ${diphthong.example}</p>
+                <p><strong>Chuyển biến:</strong> ${diphthong.description}</p>
+                <p><strong>Lưu ý:</strong> Trong nguyên âm đôi, âm đầu tiên (âm chính) được nhấn mạnh. Khi kéo chấm tròn vào 30% cuối của đường đi, hiệu ứng "trượt âm" sẽ được kích hoạt để thể hiện sự chuyển đổi.</p>
+            `;
+        }
+
+        function clearSelection() {
+            document.querySelectorAll('.diphthong-btn').forEach(btn => btn.classList.remove('active'));
+
+            Object.values(vowelPoints).forEach(point => {
+                point.classList.remove('visible', 'primary', 'secondary');
+                point.style.opacity = '';
+                point.style.transform = '';
+            });
+            Object.values(vowelLabels).forEach(label => {
+                label.classList.remove('visible', 'primary', 'secondary');
+            });
+
+            if (slidePath) {
+                slidePath.remove();
+                slidePath = null;
+            }
+            if (slideDotHandle) {
+                slideDotHandle.remove();
+                slideDotHandle = null;
+            }
+            
+            isDragging = false;
+            currentDiphthong = null;
+
+            const infoPanel = document.getElementById('infoPanel');
+            infoPanel.innerHTML = `
+                <h3>Hướng dẫn sử dụng</h3>
+                <p>Chọn một nguyên âm đôi. Sau đó, nhấn và kéo trực tiếp chấm tròn để mô phỏng quá trình phát âm.</p>
+            `;
+        }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            initializeVowelSpace();
+            document.querySelectorAll('.diphthong-btn').forEach(button => {
+                button.addEventListener('click', function() {
+                    const diphthongKey = this.getAttribute('data-diphthong');
+                    const action = this.getAttribute('data-action');
+                    if (action === 'clear') {
+                        clearSelection();
+                    } else if (diphthongKey) {
+                        selectDiphthong(diphthongKey, this);
+                    }
+                });
+            });
+        });
+    </script>
+</body>
+</html>
